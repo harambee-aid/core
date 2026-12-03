@@ -1,6 +1,7 @@
 import { parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js';
 
 export type { CountryCode };
+export { isSupportedCountry } from 'libphonenumber-js';
 
 export type PhoneFailure = 'empty' | 'needs_country' | 'unparseable' | 'invalid';
 

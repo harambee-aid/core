@@ -1,5 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { normalizePhone } from '../src/index.js';
+import { isSupportedCountry, normalizePhone, type CountryCode } from '../src/index.js';
+
+describe('isSupportedCountry', () => {
+  it.each([
+    ['KE', true],
+    ['ZZ', false],
+    ['ke', false],
+  ] as const)('checks the country code %s', (code, supported) => {
+    expect(isSupportedCountry(code)).toBe(supported);
+  });
+
+  it('narrows an arbitrary string to CountryCode for callers', () => {
+    const supportedCode = (code: string): CountryCode | undefined => {
+      if (isSupportedCountry(code)) return code;
+      return undefined;
+    };
+    expect(supportedCode('KE')).toBe('KE');
+    expect(supportedCode('ZZ')).toBeUndefined();
+  });
+});
 
 describe('normalizePhone', () => {
   it('keeps a valid international number', () => {
