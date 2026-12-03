@@ -17,6 +17,33 @@ pnpm add @harambee-aid/core
 
 Needs Node 22 or newer. The package is ESM only.
 
+## Using it
+
+In an ES module project (`"type": "module"` or `.mjs`):
+
+```js
+import { normalizePhone } from '@harambee-aid/core';
+
+console.log(normalizePhone('0712 345 678', 'KE'));
+// { ok: true, e164: '+254712345678' }
+```
+
+### From CommonJS
+
+Use a dynamic `import()`, which works on every Node 22+ version:
+
+```cjs
+async function main() {
+  const { normalizePhone } = await import('@harambee-aid/core');
+  console.log(normalizePhone('0712 345 678', 'KE'));
+  // { ok: true, e164: '+254712345678' }
+}
+
+main();
+```
+
+While Node 22.12 and newer can `require()` synchronous ES modules (Node 22.0 to 22.11 throws `ERR_REQUIRE_ESM`), `package.json` only defines the `"import"` export condition, so `require('@harambee-aid/core')` throws `ERR_PACKAGE_PATH_NOT_EXPORTED`. Use dynamic `import()` from CommonJS.
+
 ## Example
 
 ```ts
