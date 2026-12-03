@@ -105,6 +105,9 @@ These mirror what the SDP accepts, so a bad row is caught here and not at upload
 | `duplicate` | Same contact or national ID as an earlier submission |
 | `invalid_amount` | No amount could be worked out, for example a missing household size |
 
+For example submissions, exact rejection objects, and correction steps, see
+[Rejection codes and executable examples](docs/rejections.md).
+
 ## Status
 
 Version 0.x. The API may change before 1.0.
