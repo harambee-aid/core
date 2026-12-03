@@ -102,6 +102,37 @@ describe('buildReport', () => {
 });
 
 describe('renderReportCsv', () => {
+  it.each(['=2+2', '+SUM(1)', '-12', '@SUM(1)'])('writes formula-leading values as text: %s', (value) => {
+    const report = buildReport({
+      name: 'synthetic', createdAt: now, transfers: [],
+      rejections: [{ submissionId: value, code: 'duplicate', detail: value }],
+    });
+    expect(renderReportCsv(report)).toBe(
+      `submission_id,status,amount,reason,detail\n'${value},rejected,,duplicate,'${value}\n`,
+    );
+    expect(report.rows[0]?.submissionId).toBe(value);
+    expect(report.rows[0]?.detail).toBe(value);
+  });
+
+  it.each(['101', 'p7', 'plain=2+2', "'already-text"])('leaves ordinary values unchanged: %s', (id) => {
+    const report = buildReport({
+      name: 'synthetic', createdAt: now, transfers: [],
+      rejections: [{ submissionId: id, code: 'duplicate' }],
+    });
+    expect(renderReportCsv(report)).toContain(`\n${id},rejected,,duplicate,\n`);
+  });
+
+  it('neutralizes formulas before escaping quotes, commas, and line breaks', () => {
+    const report = buildReport({
+      name: 'synthetic', createdAt: now, transfers: [],
+      rejections: [{ submissionId: '=HYPERLINK("https://example.org","test")', code: 'duplicate', detail: '+line\nbreak' }],
+    });
+    expect(renderReportCsv(report)).toBe(
+      'submission_id,status,amount,reason,detail\n' +
+      '"\'=HYPERLINK(""https://example.org"",""test"")",rejected,,duplicate,"\'+line\nbreak"\n',
+    );
+  });
+
   it('writes a header and one line per row', () => {
     const csv = renderReportCsv(buildReport(batch, outcomes));
     const lines = csv.trimEnd().split('\n');

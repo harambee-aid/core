@@ -114,6 +114,9 @@ const REASON_TEXT: Record<RejectionCode, string> = {
 };
 
 function csvField(value: string): string {
+  // Treat every formula-leading value as text, including numeric-looking
+  // ids such as -12: identifiers must not be interpreted as expressions.
+  if (/^[=+\-@]/.test(value)) value = `'${value}`;
   return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
