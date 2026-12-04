@@ -109,6 +109,7 @@ const REASON_TEXT: Record<RejectionCode, string> = {
   invalid_email: 'Invalid email address',
   missing_verification: 'Missing verification value',
   invalid_verification: 'Invalid verification value',
+  invalid_address: 'Invalid wallet address',
   duplicate: 'Duplicate registration',
   invalid_amount: 'Amount could not be set',
 };

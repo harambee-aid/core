@@ -230,6 +230,48 @@ A verification value is present but violates the configured rule. This PIN is to
 
 **How to fix:** Supply a value matching the selected rule. PINs require 4 to 8 characters; dates and year-months must be real and not in the future; national IDs have a 50-character limit.
 
+## invalid_address
+
+The mapped wallet address is not a valid Stellar StrKey, or a memo was provided for a contract address.
+
+```json
+{
+  "mapping": {
+    "phone": "contact",
+    "walletAddress": "wallet"
+  },
+  "validation": {
+    "contact": "PHONE_NUMBER_AND_WALLET_ADDRESS",
+    "defaultCountry": "KE"
+  },
+  "amount": {
+    "rule": {
+      "type": "flat",
+      "amount": "10"
+    }
+  },
+  "submissions": [
+    {
+      "id": "sample-a",
+      "fields": {
+        "contact": "+254712345678",
+        "wallet": "not-a-stellar-address"
+      }
+    }
+  ],
+  "rejections": [
+    {
+      "submissionId": "sample-a",
+      "code": "invalid_address",
+      "detail": "wallet address must be a valid Stellar StrKey (G... or C..., 56 characters)"
+    }
+  ]
+}
+```
+
+**How to fix:** Supply a 56-character Stellar StrKey starting with G (account) or C (contract). Remove any memo when using a contract address.
+
+
 ## duplicate
 
 Another submission already owns the same normalized contact or national ID. The oldest registration wins, with submission ID breaking time ties.

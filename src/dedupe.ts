@@ -19,11 +19,14 @@ interface Key {
 // where two rows share one. a national id is the same person registering twice
 function keysOf(b: Beneficiary, contact: ContactType): Key[] {
   const keys: Key[] = [];
-  if (contact === 'PHONE_NUMBER' && b.phone) {
+  if ((contact === 'PHONE_NUMBER' || contact === 'PHONE_NUMBER_AND_WALLET_ADDRESS') && b.phone) {
     keys.push({ value: `phone:${b.phone}`, label: 'phone' });
   }
-  if (contact === 'EMAIL' && b.email) {
+  if ((contact === 'EMAIL' || contact === 'EMAIL_AND_WALLET_ADDRESS') && b.email) {
     keys.push({ value: `email:${b.email.toLowerCase()}`, label: 'email' });
+  }
+  if ((contact === 'PHONE_NUMBER_AND_WALLET_ADDRESS' || contact === 'EMAIL_AND_WALLET_ADDRESS') && b.walletAddress) {
+    keys.push({ value: `wallet:${b.walletAddress}`, label: 'wallet address' });
   }
   if (b.nationalId) {
     keys.push({ value: `id:${b.nationalId.trim().toLowerCase()}`, label: 'national id' });

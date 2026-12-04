@@ -88,3 +88,37 @@ describe('dedupe', () => {
     expect(text).not.toContain('254712345671');
   });
 });
+
+describe('wallet address dedup', () => {
+  const account1 = 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5';
+  const account2 = 'GDQNY3PBOJOKYZSRMK2S7LHHGWZIUISD4QORETLMXEWXBI7KFZZMKTL2';
+
+  it('catches two records sharing the same wallet address', () => {
+    const list: Beneficiary[] = [
+      { submissionId: 'a', phone: '+254712345671', walletAddress: account1 },
+      { submissionId: 'b', phone: '+254712345672', walletAddress: account1 },
+    ];
+    const res = dedupe(list, { contact: 'PHONE_NUMBER_AND_WALLET_ADDRESS' });
+    expect(res.rejections).toEqual([
+      { submissionId: 'b', code: 'duplicate', detail: 'same wallet address as a' },
+    ]);
+  });
+
+  it('keeps records with different wallet addresses', () => {
+    const list: Beneficiary[] = [
+      { submissionId: 'a', phone: '+254712345671', walletAddress: account1 },
+      { submissionId: 'b', phone: '+254712345672', walletAddress: account2 },
+    ];
+    const res = dedupe(list, { contact: 'PHONE_NUMBER_AND_WALLET_ADDRESS' });
+    expect(res.unique).toHaveLength(2);
+    expect(res.rejections).toEqual([]);
+  });
+
+  it('ignores wallet address when contact type is PHONE_NUMBER', () => {
+    const list: Beneficiary[] = [
+      { submissionId: 'a', phone: '+254712345671', walletAddress: account1 },
+      { submissionId: 'b', phone: '+254712345672', walletAddress: account1 },
+    ];
+    expect(dedupe(list, { contact: 'PHONE_NUMBER' }).rejections).toEqual([]);
+  });
+});

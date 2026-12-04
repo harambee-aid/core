@@ -80,7 +80,16 @@ These mirror what the SDP accepts, so a bad row is caught here and not at upload
 - **Year and month:** a real month as `YYYY-MM`, not in the future.
 - **PIN:** 4 to 8 characters.
 - **National ID:** at most 50 characters. When the program verifies by national ID and no
-  verification value is mapped, the `nationalId` field is used.
+  verification value is mapped, the `nationalId` field is used. Set `nationalIdCountry`
+  in `ValidationRules` to also check the country-specific format.
+
+### National ID formats by country
+
+| Country | Code | Format |
+|---|---|---|
+| Kenya | `KE` | 1 to 9 digits (source: [National Registration Bureau](https://nrb.go.ke/)) |
+
+Countries not in this table fall back to the 50-character length check only.
 - **Amounts:** positive, at most 7 decimals, and within the platform's maximum.
 
 ## Design notes

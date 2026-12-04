@@ -12,6 +12,8 @@ export interface Beneficiary {
   nationalId?: string;
   householdSize?: number;
   verification?: string;
+  walletAddress?: string;
+  walletAddressMemo?: string;
 }
 
 export const REJECTION_CODES = [
@@ -20,6 +22,7 @@ export const REJECTION_CODES = [
   'invalid_email',
   'missing_verification',
   'invalid_verification',
+  'invalid_address',
   'duplicate',
   'invalid_amount',
 ] as const;

@@ -173,3 +173,106 @@ describe('without a verification rule', () => {
     expect(out.verification).toBe('whatever');
   });
 });
+
+describe('wallet address contact', () => {
+  const walletRules: ValidationRules = { contact: 'PHONE_NUMBER_AND_WALLET_ADDRESS', defaultCountry: 'KE', now };
+  const emailWalletRules: ValidationRules = { contact: 'EMAIL_AND_WALLET_ADDRESS', now };
+  const account = 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5';
+  const contract = 'CA7QYNF7SOWQ3GLR2BGMZEHXR6YYVQLLZ5FLQ7P5BYYGSM3WGLYXLFTX';
+
+  it('accepts a valid G account with phone', () => {
+    const out = accepted({ ...base, phone: '0712345678', walletAddress: account }, walletRules);
+    expect(out.walletAddress).toBe(account);
+  });
+
+  it('accepts a valid C contract with email', () => {
+    const out = accepted({ ...base, email: 'a@b.org', walletAddress: contract }, emailWalletRules);
+    expect(out.walletAddress).toBe(contract);
+  });
+
+  it('rejects a missing wallet address', () => {
+    expect(rejected({ ...base, phone: '+254712345678' }, walletRules)).toMatchObject({
+      code: 'missing_contact',
+      detail: 'no wallet address',
+    });
+  });
+
+  it('rejects an invalid strkey', () => {
+    for (const bad of ['not-a-key', 'BAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN', 'GAAZI4TCR']) {
+      expect(rejected({ ...base, phone: '+254712345678', walletAddress: bad }, walletRules)).toMatchObject({
+        code: 'invalid_address',
+      });
+    }
+  });
+
+  it('rejects a memo on a contract address', () => {
+    expect(rejected(
+      { ...base, email: 'a@b.org', walletAddress: contract, walletAddressMemo: 'some-memo' },
+      emailWalletRules,
+    )).toMatchObject({ code: 'invalid_address', detail: 'memos are not supported for contract addresses' });
+  });
+
+  it('allows a memo on an account address', () => {
+    const out = accepted(
+      { ...base, phone: '0712345678', walletAddress: account, walletAddressMemo: 'my-memo' },
+      walletRules,
+    );
+    expect(out.walletAddressMemo).toBe('my-memo');
+  });
+
+  it('still requires a valid phone with PHONE_NUMBER_AND_WALLET_ADDRESS', () => {
+    expect(rejected({ ...base, walletAddress: account }, walletRules)).toMatchObject({
+      code: 'missing_contact',
+      detail: 'no phone number',
+    });
+  });
+
+  it('still requires a valid email with EMAIL_AND_WALLET_ADDRESS', () => {
+    expect(rejected({ ...base, walletAddress: account }, emailWalletRules)).toMatchObject({
+      code: 'missing_contact',
+    });
+  });
+});
+
+describe('national id country format', () => {
+  const rules = (nationalIdCountry: string): ValidationRules => ({
+    contact: 'EMAIL',
+    verification: 'NATIONAL_ID_NUMBER',
+    nationalIdCountry: nationalIdCountry as import('../src/phone.js').CountryCode,
+    now,
+  });
+  const ben = (nationalId: string): Beneficiary => ({ ...base, email: 'a@b.org', nationalId });
+
+  describe('Kenya (KE)', () => {
+    it('accepts valid 7-9 digit ids', () => {
+      for (const id of ['1234567', '12345678', '123456789']) {
+        expect(accepted(ben(id), rules('KE')).verification).toBe(id);
+      }
+    });
+
+    it('rejects non-numeric or wrong length', () => {
+      for (const id of ['A1234567', '1234567890', '']) {
+        expect(rejected(ben(id), rules('KE'))).toMatchObject({ code: 'invalid_verification' });
+      }
+    });
+
+    it('still rejects ids over 50 characters even without KE format', () => {
+      const long = '1'.repeat(51);
+      expect(rejected(ben(long), rules('KE'))).toMatchObject({ code: 'invalid_verification' });
+    });
+  });
+
+  describe('unknown country', () => {
+    it('falls back to length-only check for a country with no registered format', () => {
+      // ZA has no registered format yet, so any string up to 50 bytes passes
+      expect(accepted(ben('AB-123456'), rules('ZA')).verification).toBe('AB-123456');
+    });
+  });
+
+  describe('no nationalIdCountry set', () => {
+    it('keeps legacy behavior: length only', () => {
+      const legacyRules: ValidationRules = { contact: 'EMAIL', verification: 'NATIONAL_ID_NUMBER', now };
+      expect(accepted(ben('ANYFORMAT1'), legacyRules).verification).toBe('ANYFORMAT1');
+    });
+  });
+});
