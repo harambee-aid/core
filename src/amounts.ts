@@ -40,9 +40,15 @@ export function sumAmounts(values: readonly string[], precision = 2): string {
   return formatAmount(total, precision);
 }
 
+export interface TierEntry {
+  upTo?: number;
+  amount: string;
+}
+
 export type AmountRule =
   | { type: 'flat'; amount: string }
-  | { type: 'per_household'; base?: string; perMember: string };
+  | { type: 'per_household'; base?: string; perMember: string }
+  | { type: 'tiers'; tiers: TierEntry[] };
 
 export interface AmountConfig {
   rule: AmountRule;
@@ -69,6 +75,33 @@ function reject(b: Beneficiary, detail: string): AmountResult {
   return { ok: false, rejection: { submissionId: b.submissionId, code: 'invalid_amount', detail } };
 }
 
+function validateTiers(tiers: TierEntry[]): bigint[] {
+  if (tiers.length === 0) throw new RangeError('tiers must have at least one entry');
+
+  const last = tiers[tiers.length - 1]!;
+  if (last.upTo !== undefined) throw new RangeError('the last tier must be open-ended (no upTo)');
+
+  const amounts: bigint[] = [];
+  let prevUpTo: number | undefined;
+
+  for (let i = 0; i < tiers.length; i++) {
+    const tier = tiers[i]!;
+    amounts.push(positive(`tiers[${i}].amount`, tier.amount));
+
+    if (i < tiers.length - 1) {
+      if (tier.upTo === undefined) throw new RangeError(`tiers[${i}].upTo is missing`);
+      if (!Number.isInteger(tier.upTo) || tier.upTo <= 0) {
+        throw new RangeError(`tiers[${i}].upTo must be a positive integer`);
+      }
+      if (prevUpTo !== undefined && tier.upTo <= prevUpTo) {
+        throw new RangeError(`tiers[${i}].upTo must be greater than tiers[${i - 1}].upTo`);
+      }
+      prevUpTo = tier.upTo;
+    }
+  }
+  return amounts;
+}
+
 export function createAmountCalculator(config: AmountConfig): (b: Beneficiary) => AmountResult {
   const precision = config.precision ?? 2;
   checkPrecision(precision);
@@ -85,11 +118,29 @@ export function createAmountCalculator(config: AmountConfig): (b: Beneficiary) =
   const base =
     rule.type === 'per_household' && rule.base !== undefined ? parseAmount(rule.base) : 0n;
 
+  // validate tiers config eagerly and cache the parsed amounts
+  const tierAmounts = rule.type === 'tiers' ? validateTiers(rule.tiers) : [];
+
   return (b) => {
-    let value = flat;
-    if (rule.type === 'per_household') {
+    let value: bigint;
+
+    if (rule.type === 'flat') {
+      value = flat;
+    } else if (rule.type === 'per_household') {
       if (b.householdSize === undefined) return reject(b, 'household size is missing');
       value = base + perMember * BigInt(b.householdSize);
+    } else {
+      // tiers
+      if (b.householdSize === undefined) return reject(b, 'household size is missing');
+      const size = b.householdSize;
+      let matched = tierAmounts[tierAmounts.length - 1]!;
+      for (let i = 0; i < rule.tiers.length - 1; i++) {
+        if (size <= rule.tiers[i]!.upTo!) {
+          matched = tierAmounts[i]!;
+          break;
+        }
+      }
+      value = matched;
     }
 
     value = ((value + step / 2n) / step) * step;

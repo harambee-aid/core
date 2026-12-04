@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sampleIds } from '../src/sample.js';
+import { sampleIds, stratifiedSampleIds } from '../src/sample.js';
 
 const ids = Array.from({ length: 40 }, (_, i) => String(i + 1));
 
@@ -49,5 +49,64 @@ describe('sampleIds', () => {
     expect(() => sampleIds(ids, { seed: 's', size: 1.5 })).toThrow(RangeError);
     expect(() => sampleIds(ids, { seed: 's', percent: 0 })).toThrow(RangeError);
     expect(() => sampleIds(ids, { seed: 's', percent: 101 })).toThrow(RangeError);
+  });
+
+  it('excludes given ids before sampling', () => {
+    const sample = sampleIds(ids, { seed: 'nov', size: 8, exclude: ['1', '2', '3'] });
+    expect(sample).toHaveLength(8);
+    expect(sample).not.toContain('1');
+    expect(sample).not.toContain('2');
+    expect(sample).not.toContain('3');
+  });
+
+  it('gives the same result when exclude list has the same members, regardless of order', () => {
+    const a = sampleIds(ids, { seed: 'nov', size: 8, exclude: ['5', '10', '15'] });
+    const b = sampleIds(ids, { seed: 'nov', size: 8, exclude: ['15', '5', '10'] });
+    expect(a).toEqual(b);
+  });
+
+  it('excludes duplicates silently', () => {
+    const sample = sampleIds(ids, { seed: 'nov', size: 8, exclude: ['1', '1', '2'] });
+    expect(sample).not.toContain('1');
+    expect(sample).not.toContain('2');
+  });
+});
+
+describe('stratifiedSampleIds', () => {
+  it('samples from each group independently', () => {
+    const groups = {
+      north: Array.from({ length: 20 }, (_, i) => `n${i + 1}`),
+      south: Array.from({ length: 20 }, (_, i) => `s${i + 1}`),
+    };
+    const sample = stratifiedSampleIds(groups, { seed: 'nov', size: 3 });
+    const northPicked = sample.filter((id) => id.startsWith('n'));
+    const southPicked = sample.filter((id) => id.startsWith('s'));
+    expect(northPicked).toHaveLength(3);
+    expect(southPicked).toHaveLength(3);
+    expect(sample).toHaveLength(6);
+  });
+
+  it('returns ids sorted', () => {
+    const groups = { a: ['a3', 'a1', 'a2'], b: ['b2', 'b1'] };
+    const sample = stratifiedSampleIds(groups, { seed: 'x', size: 2 });
+    expect(sample).toEqual([...sample].sort());
+  });
+
+  it('is deterministic: same seed gives same result', () => {
+    const groups = {
+      x: Array.from({ length: 15 }, (_, i) => `x${i}`),
+      y: Array.from({ length: 15 }, (_, i) => `y${i}`),
+    };
+    expect(stratifiedSampleIds(groups, { seed: 'q', size: 4 })).toEqual(
+      stratifiedSampleIds(groups, { seed: 'q', size: 4 }),
+    );
+  });
+
+  it('honours exclude within each group', () => {
+    const groups = { a: ['a1', 'a2', 'a3', 'a4', 'a5'] };
+    const sample = stratifiedSampleIds(groups, { seed: 's', size: 3, exclude: ['a1', 'a2'] });
+    expect(sample).not.toContain('a1');
+    expect(sample).not.toContain('a2');
+    expect(sample).toHaveLength(3);
   });
 });

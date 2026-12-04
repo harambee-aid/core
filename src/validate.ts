@@ -5,10 +5,13 @@ export type ContactType = 'PHONE_NUMBER' | 'EMAIL';
 
 export type VerificationField = 'DATE_OF_BIRTH' | 'YEAR_MONTH' | 'PIN' | 'NATIONAL_ID_NUMBER';
 
+export type DateFormat = 'YYYY-MM-DD' | 'DD/MM/YYYY' | 'MM/DD/YYYY';
+
 export interface ValidationRules {
   contact: ContactType;
   defaultCountry?: CountryCode;
   verification?: VerificationField;
+  dateFormat?: DateFormat;
   now?: Date;
 }
 
@@ -43,34 +46,64 @@ function realDate(year: number, month: number, day: number): Date | undefined {
   return same ? date : undefined;
 }
 
+// parses a date string according to the given format and returns YYYY-MM-DD or undefined
+function parseDateFormat(value: string, format: DateFormat): string | undefined {
+  let year: number, month: number, day: number;
+
+  if (format === 'YYYY-MM-DD') {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!m) return undefined;
+    year = Number(m[1]);
+    month = Number(m[2]);
+    day = Number(m[3]);
+  } else if (format === 'DD/MM/YYYY') {
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
+    if (!m) return undefined;
+    day = Number(m[1]);
+    month = Number(m[2]);
+    year = Number(m[3]);
+  } else {
+    // MM/DD/YYYY
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
+    if (!m) return undefined;
+    month = Number(m[1]);
+    day = Number(m[2]);
+    year = Number(m[3]);
+  }
+
+  if (!realDate(year, month, day)) return undefined;
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
 function checkVerification(
   field: VerificationField,
   value: string,
   now: Date,
-): string | undefined {
+  dateFormat: DateFormat = 'YYYY-MM-DD',
+): { normalized?: string; error?: string } {
   switch (field) {
     case 'DATE_OF_BIRTH': {
-      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-      const date = m && realDate(Number(m[1]), Number(m[2]), Number(m[3]));
-      if (!date) return 'expected a real date as YYYY-MM-DD';
-      return date > now ? 'date is in the future' : undefined;
+      const iso = parseDateFormat(value, dateFormat);
+      if (!iso) return { error: `expected a real date as ${dateFormat}` };
+      const date = new Date(iso);
+      return date > now ? { error: 'date is in the future' } : { normalized: iso };
     }
     case 'YEAR_MONTH': {
       const m = /^(\d{4})-(\d{2})$/.exec(value);
       const date = m && realDate(Number(m[1]), Number(m[2]), 1);
-      if (!date) return 'expected a real month as YYYY-MM';
-      return date > now ? 'month is in the future' : undefined;
+      if (!date) return { error: 'expected a real month as YYYY-MM' };
+      return date > now ? { error: 'month is in the future' } : { normalized: value };
     }
     case 'PIN': {
       const length = byteLength(value);
       return length < PIN_MIN || length > PIN_MAX
-        ? `pin must be ${PIN_MIN} to ${PIN_MAX} characters`
-        : undefined;
+        ? { error: `pin must be ${PIN_MIN} to ${PIN_MAX} characters` }
+        : { normalized: value };
     }
     case 'NATIONAL_ID_NUMBER':
       return byteLength(value) > NATIONAL_ID_MAX
-        ? `national id is longer than ${NATIONAL_ID_MAX} characters`
-        : undefined;
+        ? { error: `national id is longer than ${NATIONAL_ID_MAX} characters` }
+        : { normalized: value };
   }
 }
 
@@ -97,9 +130,14 @@ export function validateBeneficiary(b: Beneficiary, rules: ValidationRules): Val
       b.verification ?? (rules.verification === 'NATIONAL_ID_NUMBER' ? b.nationalId : undefined);
     if (value === undefined) return reject(b, 'missing_verification');
 
-    const problem = checkVerification(rules.verification, value, rules.now ?? new Date());
-    if (problem) return reject(b, 'invalid_verification', problem);
-    out.verification = value;
+    const result = checkVerification(
+      rules.verification,
+      value,
+      rules.now ?? new Date(),
+      rules.dateFormat,
+    );
+    if (result.error) return reject(b, 'invalid_verification', result.error);
+    if (result.normalized !== undefined) out.verification = result.normalized;
   }
 
   return { ok: true, beneficiary: out };

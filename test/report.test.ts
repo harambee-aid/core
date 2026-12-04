@@ -3,6 +3,8 @@ import { buildBatch } from '../src/batch.js';
 import {
   buildReport,
   renderReportCsv,
+  renderReportHtml,
+  renderReportJson,
   renderReportMarkdown,
   type PaymentOutcome,
 } from '../src/report.js';
@@ -168,5 +170,57 @@ describe('renderReportMarkdown', () => {
   it('says so when nothing was rejected', () => {
     const clean: Batch = { name: 'x', createdAt: now, transfers: [], rejections: [] };
     expect(renderReportMarkdown(buildReport(clean))).toContain('None.');
+  });
+
+  it('translates headings and reason labels into the requested locale', () => {
+    const md = renderReportMarkdown(buildReport(batch, outcomes), { locale: 'fr' });
+    expect(md).toContain('# Réconciliation: Dec payout');
+    expect(md).toContain('Numéro de téléphone invalide');
+    expect(md).toContain('Inscription en double');
+  });
+
+  it('defaults to English when no locale is given', () => {
+    const md = renderReportMarkdown(buildReport(batch, outcomes), {});
+    expect(md).toContain('# Reconciliation');
+  });
+});
+
+describe('renderReportJson', () => {
+  it('serializes createdAt as an ISO string', () => {
+    const json = JSON.parse(renderReportJson(buildReport(batch, outcomes))) as Record<string, unknown>;
+    expect(typeof json['createdAt']).toBe('string');
+    expect(json['name']).toBe('Dec payout');
+  });
+
+  it('round-trips row data', () => {
+    const json = JSON.parse(renderReportJson(buildReport(batch, outcomes))) as { rows: unknown[] };
+    expect(json.rows.length).toBeGreaterThan(0);
+  });
+});
+
+describe('renderReportHtml', () => {
+  it('produces valid html with the report name in the title', () => {
+    const html = renderReportHtml(buildReport(batch, outcomes));
+    expect(html).toContain('<!DOCTYPE html>');
+    expect(html).toContain('Dec payout');
+    expect(html).toContain('<table>');
+  });
+
+  it('escapes special characters in names and ids', () => {
+    const special: Batch = {
+      name: 'Q4 <test> & "run"',
+      createdAt: now,
+      transfers: [],
+      rejections: [],
+    };
+    const html = renderReportHtml(buildReport(special));
+    expect(html).not.toContain('<test>');
+    expect(html).toContain('&lt;test&gt;');
+  });
+
+  it('translates labels when a locale is given', () => {
+    const html = renderReportHtml(buildReport(batch, outcomes), { locale: 'fr' });
+    expect(html).toContain('Réconciliation');
+    expect(html).toContain('lang="fr"');
   });
 });

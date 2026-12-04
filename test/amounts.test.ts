@@ -97,6 +97,77 @@ describe('per household rule', () => {
   });
 });
 
+describe('tiers rule', () => {
+  // 1-2 -> 20, 3-5 -> 35, 6+ -> 50
+  const calc = createAmountCalculator({
+    rule: {
+      type: 'tiers',
+      tiers: [{ upTo: 2, amount: '20' }, { upTo: 5, amount: '35' }, { amount: '50' }],
+    },
+  });
+
+  it('assigns the right tier at each boundary', () => {
+    expect(calc(person(1))).toEqual({ ok: true, amount: '20.00' });
+    expect(calc(person(2))).toEqual({ ok: true, amount: '20.00' });
+    expect(calc(person(3))).toEqual({ ok: true, amount: '35.00' });
+    expect(calc(person(5))).toEqual({ ok: true, amount: '35.00' });
+    expect(calc(person(6))).toEqual({ ok: true, amount: '50.00' });
+    expect(calc(person(100))).toEqual({ ok: true, amount: '50.00' });
+  });
+
+  it('rejects a missing household size', () => {
+    expect(calc(person())).toEqual({
+      ok: false,
+      rejection: { submissionId: 's1', code: 'invalid_amount', detail: 'household size is missing' },
+    });
+  });
+
+  it('applies cap and precision to the tier amount', () => {
+    const capped = createAmountCalculator({
+      rule: {
+        type: 'tiers',
+        tiers: [{ upTo: 3, amount: '30' }, { amount: '60' }],
+      },
+      cap: '45',
+    });
+    expect(capped(person(2))).toEqual({ ok: true, amount: '30.00' });
+    expect(capped(person(10))).toEqual({ ok: true, amount: '45.00' });
+  });
+
+  it('throws for bad config: upTo not strictly increasing', () => {
+    expect(() =>
+      createAmountCalculator({
+        rule: {
+          type: 'tiers',
+          tiers: [{ upTo: 5, amount: '20' }, { upTo: 3, amount: '35' }, { amount: '50' }],
+        },
+      }),
+    ).toThrow(/upTo/);
+  });
+
+  it('throws for bad config: last tier is not open-ended', () => {
+    expect(() =>
+      createAmountCalculator({
+        rule: {
+          type: 'tiers',
+          tiers: [{ upTo: 2, amount: '20' }, { upTo: 5, amount: '50' }],
+        },
+      }),
+    ).toThrow(/open-ended/);
+  });
+
+  it('throws for bad config: amount is not a positive decimal', () => {
+    expect(() =>
+      createAmountCalculator({
+        rule: {
+          type: 'tiers',
+          tiers: [{ upTo: 2, amount: '0' }, { amount: '50' }],
+        },
+      }),
+    ).toThrow(/greater than zero/);
+  });
+});
+
 describe('cap and precision', () => {
   it('limits large households', () => {
     const calc = createAmountCalculator({

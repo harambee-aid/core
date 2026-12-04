@@ -1,7 +1,7 @@
 import type { Beneficiary, Submission } from './types.js';
 
 export interface FieldMapping {
-  name?: string;
+  name?: string | string[];
   phone?: string;
   email?: string;
   nationalId?: string;
@@ -39,8 +39,11 @@ function asText(value: unknown): string | undefined {
 
 function asCount(value: unknown): number | undefined {
   const text = asText(value);
-  if (!text || !/^\d+$/.test(text)) return undefined;
-  const n = Number(text);
+  if (!text) return undefined;
+  // accept whole numbers written with trailing zeros after a decimal point, e.g. "4.0", "4.00"
+  const m = /^(\d+)(?:\.0+)?$/.exec(text);
+  if (!m) return undefined;
+  const n = Number(m[1]);
   return n > 0 ? n : undefined;
 }
 
@@ -50,8 +53,15 @@ export function mapSubmission(submission: Submission, mapping: FieldMapping): Be
 
   const out: Beneficiary = { submissionId: submission.id };
 
-  const name = asText(read(mapping.name));
-  if (name) out.name = name;
+  // name can be a single field path or an array of field paths joined with a space
+  const nameParts = Array.isArray(mapping.name) ? mapping.name : mapping.name ? [mapping.name] : [];
+  const nameValue = nameParts
+    .map((p) => asText(read(p)))
+    .filter((v): v is string => v !== undefined)
+    .join(' ')
+    .trim();
+  if (nameValue) out.name = nameValue;
+
   const phone = asText(read(mapping.phone));
   if (phone) out.phone = phone;
   const email = asText(read(mapping.email));

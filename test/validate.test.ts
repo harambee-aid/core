@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { validateBeneficiary, type Beneficiary, type ValidationRules } from '../src/index.js';
+import {
+  validateBeneficiary,
+  type Beneficiary,
+  type ValidationRules,
+  type DateFormat,
+} from '../src/index.js';
 
 const now = new Date('2026-12-01T10:00:00Z');
 const base: Beneficiary = { submissionId: 's1' };
@@ -103,6 +108,55 @@ describe('date of birth', () => {
   });
 });
 
+describe('date of birth with DD/MM/YYYY format', () => {
+  const rules: ValidationRules = {
+    ...emailRules,
+    verification: 'DATE_OF_BIRTH',
+    dateFormat: 'DD/MM/YYYY',
+  };
+  const withDob = (v: string): Beneficiary => ({ ...base, email: 'a@b.org', verification: v });
+
+  it('parses DD/MM/YYYY and returns ISO', () => {
+    expect(accepted(withDob('12/04/1990'), rules).verification).toBe('1990-04-12');
+    expect(accepted(withDob('01/12/2026'), rules).verification).toBe('2026-12-01');
+  });
+
+  it('accepts a leap day', () => {
+    expect(accepted(withDob('29/02/2024'), rules).verification).toBe('2024-02-29');
+  });
+
+  it('rejects an impossible date', () => {
+    expect(rejected(withDob('31/02/1990'), rules)).toMatchObject({ code: 'invalid_verification' });
+    expect(rejected(withDob('30/02/1990'), rules)).toMatchObject({ code: 'invalid_verification' });
+  });
+
+  it('rejects a future date', () => {
+    expect(rejected(withDob('02/12/2026'), rules).detail).toBe('date is in the future');
+  });
+
+  it('rejects YYYY-MM-DD when format is DD/MM/YYYY', () => {
+    expect(rejected(withDob('1990-04-12'), rules)).toMatchObject({ code: 'invalid_verification' });
+  });
+});
+
+describe('date of birth with MM/DD/YYYY format', () => {
+  const rules: ValidationRules = {
+    ...emailRules,
+    verification: 'DATE_OF_BIRTH',
+    dateFormat: 'MM/DD/YYYY',
+  };
+  const withDob = (v: string): Beneficiary => ({ ...base, email: 'a@b.org', verification: v });
+
+  it('parses MM/DD/YYYY and returns ISO', () => {
+    expect(accepted(withDob('04/12/1990'), rules).verification).toBe('1990-04-12');
+  });
+
+  it('error message names the expected format', () => {
+    const r = rejected(withDob('1990-04-12'), rules);
+    expect(r.detail).toContain('MM/DD/YYYY');
+  });
+});
+
 describe('year and month', () => {
   const rules: ValidationRules = { ...emailRules, verification: 'YEAR_MONTH' };
   const withYm = (verification: string): Beneficiary => ({
@@ -173,3 +227,7 @@ describe('without a verification rule', () => {
     expect(out.verification).toBe('whatever');
   });
 });
+
+// keep the DateFormat type export visible to callers
+const _: DateFormat = 'YYYY-MM-DD';
+void _;
