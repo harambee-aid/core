@@ -1,6 +1,6 @@
 {
   "name": "@harambee-aid/core",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Pure logic for Harambee: field mapping, validation, dedupe and amount rules for aid disbursements on Stellar",
   "license": "Apache-2.0",
   "type": "module",
