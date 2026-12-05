@@ -11,16 +11,20 @@ export interface FieldMapping {
 
 const INDEXED = /^(.+?)\[(\d+)\](?:\/(.+))?$/;
 
+function ownProp(obj: Record<string, unknown>, key: string): unknown {
+  return Object.prototype.hasOwnProperty.call(obj, key) ? obj[key] : undefined;
+}
+
 // kobo keeps group paths as literal keys, so "group/question" is one key.
 // repeat groups are arrays, reached with "members[0]/name"
 export function resolvePath(fields: Record<string, unknown>, path: string): unknown {
-  if (path in fields) return fields[path];
+  if (Object.prototype.hasOwnProperty.call(fields, path)) return fields[path];
 
   const match = INDEXED.exec(path);
   if (!match) return undefined;
 
   const [, base, index, rest] = match;
-  const list = fields[base!];
+  const list = ownProp(fields, base!);
   if (!Array.isArray(list)) return undefined;
 
   const item: unknown = list[Number(index)];
@@ -28,7 +32,9 @@ export function resolvePath(fields: Record<string, unknown>, path: string): unkn
   if (typeof item !== 'object' || item === null) return undefined;
 
   const record = item as Record<string, unknown>;
-  return record[`${base}/${rest}`] ?? record[rest];
+  const prefixed = `${base}/${rest}`;
+  if (Object.prototype.hasOwnProperty.call(record, prefixed)) return record[prefixed];
+  return ownProp(record, rest);
 }
 
 function asText(value: unknown): string | undefined {
