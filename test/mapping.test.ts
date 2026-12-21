@@ -128,3 +128,115 @@ describe('mapSubmission - name from multiple fields', () => {
     expect(out.name).toBe('Amina Okoye');
   });
 });
+
+describe('mapSubmission strips invisible characters', () => {
+  const mapping = {
+    name: 'head_name',
+    phone: 'phone',
+    email: 'email',
+    nationalId: 'nid',
+    verification: 'dob',
+    householdSize: 'hh_size',
+  };
+
+  // Escapes, not raw characters: the PR safety check rejects invisible code points in a diff.
+  const noise = [
+    ['zero-width space', '\u200B'],
+    ['byte order mark', '\uFEFF'],
+    ['left-to-right mark', '\u200E'],
+    ['right-to-left mark', '\u200F'],
+  ] as const;
+
+  for (const [label, ch] of noise) {
+    it(`removes a ${label} at the start, middle and end`, () => {
+      const out = mapSubmission(
+        sub({
+          head_name: `${ch}Amina${ch} Okoye${ch}`,
+          phone: `${ch}0712${ch}345678${ch}`,
+          email: `${ch}amina${ch}@example.test${ch}`,
+          nid: `${ch}ID${ch}-1001${ch}`,
+          dob: `${ch}1990${ch}-04-12${ch}`,
+          hh_size: `${ch}4${ch}`,
+        }),
+        mapping,
+      );
+      expect(out).toEqual({
+        submissionId: '101',
+        name: 'Amina Okoye',
+        phone: '0712345678',
+        email: 'amina@example.test',
+        nationalId: 'ID-1001',
+        verification: '1990-04-12',
+        householdSize: 4,
+      });
+    });
+  }
+
+  it('removes a zero-width joiner at the start, middle and end of Latin names and non-name fields', () => {
+    const zwj = '\u200D';
+    const out = mapSubmission(
+      sub({
+        head_name: `${zwj}Ami${zwj}na${zwj}`,
+        phone: `${zwj}0712${zwj}345678${zwj}`,
+        email: `${zwj}amina${zwj}@example.test${zwj}`,
+        nid: `${zwj}ID${zwj}-1001${zwj}`,
+        dob: `${zwj}1990${zwj}-04-12${zwj}`,
+        hh_size: `${zwj}4${zwj}`,
+      }),
+      mapping,
+    );
+    expect(out).toEqual({
+      submissionId: '101',
+      name: 'Amina',
+      phone: '0712345678',
+      email: 'amina@example.test',
+      nationalId: 'ID-1001',
+      verification: '1990-04-12',
+      householdSize: 4,
+    });
+  });
+
+  it('keeps a zero-width joiner in script contexts inside a name', () => {
+    const zwj = '\u200D';
+    const devanagariConjunct = '\u0930\u094D' + zwj + '\u092F';
+    const malayalamTrailingChillu = '\u0D28\u0D4D' + zwj;
+    const arabicJoined = '\u0645' + zwj + '\u0646';
+
+    expect(
+      mapSubmission(sub({ head_name: `${zwj}${devanagariConjunct}${zwj}` }), { name: 'head_name' })
+        .name,
+    ).toBe(devanagariConjunct);
+
+    expect(
+      mapSubmission(sub({ head_name: `${zwj}${malayalamTrailingChillu}` }), { name: 'head_name' })
+        .name,
+    ).toBe(malayalamTrailingChillu);
+
+    expect(
+      mapSubmission(sub({ head_name: `${zwj}${arabicJoined}${zwj}` }), { name: 'head_name' }).name,
+    ).toBe(arabicJoined);
+
+    // Non-name fields strip zero-width joiners even around script characters.
+    expect(
+      mapSubmission(sub({ nid: devanagariConjunct }), { nationalId: 'nid' }).nationalId,
+    ).toBe('\u0930\u094D\u092F');
+  });
+
+  it('strips invisible characters from multi-field names', () => {
+    const out = mapSubmission(
+      sub({
+        first: '\u200BAmina\u200E',
+        last: '\uFEFFOkoye\u200F',
+      }),
+      { name: ['first', 'last'] },
+    );
+    expect(out.name).toBe('Amina Okoye');
+  });
+
+  it('drops a value that is only invisible characters', () => {
+    const out = mapSubmission(sub({ head_name: '\u200B\uFEFF\u200E\u200F\u200D' }), {
+      name: 'head_name',
+    });
+    expect(out).toEqual({ submissionId: '101' });
+  });
+});
