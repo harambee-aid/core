@@ -31,8 +31,59 @@ export function resolvePath(fields: Record<string, unknown>, path: string): unkn
   return record[`${base}/${rest}`] ?? record[rest];
 }
 
-function asText(value: unknown): string | undefined {
-  if (typeof value === 'string') return value.trim() || undefined;
+// Invisible format marks that copy-paste and chat apps insert and trim() misses.
+const DROPPED_FORMAT = /[\u200B\uFEFF\u200E\u200F]/g;
+
+// Brahmic virama / halant code points where a following U+200D (ZWJ) forms a
+// script-specific conjunct or chillu letter, including at the end of a word.
+const VIRAMA_CODE_POINTS = new Set([
+  0x094d, // Devanagari
+  0x09cd, // Bengali
+  0x0a4d, // Gurmukhi
+  0x0acd, // Gujarati
+  0x0b4d, // Oriya
+  0x0bcd, // Tamil
+  0x0c4d, // Telugu
+  0x0ccd, // Kannada
+  0x0d4d, // Malayalam
+  0x0dca, // Sinhala
+  0x1039, // Myanmar
+  0x17d2, // Khmer
+]);
+
+// Cursive-joining scripts where U+200D (ZWJ) joins neighboring letters or marks.
+const CURSIVE_SCRIPT =
+  /^(?=[\p{L}\p{M}])[\p{Script_Extensions=Arabic}\p{Script_Extensions=Syriac}\p{Script_Extensions=Nko}\p{Script_Extensions=Mandaic}\p{Script_Extensions=Mongolian}]$/u;
+
+function isScriptJoiner(prev: string | undefined, next: string | undefined): boolean {
+  if (prev === undefined) return false;
+  const prevCodePoint = prev.codePointAt(0);
+  if (prevCodePoint !== undefined && VIRAMA_CODE_POINTS.has(prevCodePoint)) {
+    return true;
+  }
+  return next !== undefined && CURSIVE_SCRIPT.test(prev) && CURSIVE_SCRIPT.test(next);
+}
+
+function stripMappedText(value: string, keepScriptJoiners: boolean): string {
+  const cleaned = value.replace(DROPPED_FORMAT, '');
+  if (!keepScriptJoiners) {
+    return cleaned.replaceAll('\u200D', '').trim();
+  }
+  const chars = [...cleaned];
+  let out = '';
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    if (ch === undefined) continue;
+    if (ch === '\u200D' && !isScriptJoiner(chars[i - 1], chars[i + 1])) {
+      continue;
+    }
+    out += ch;
+  }
+  return out.trim();
+}
+
+function asText(value: unknown, keepScriptJoiners = false): string | undefined {
+  if (typeof value === 'string') return stripMappedText(value, keepScriptJoiners) || undefined;
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   return undefined;
 }
@@ -56,7 +107,7 @@ export function mapSubmission(submission: Submission, mapping: FieldMapping): Be
   // name can be a single field path or an array of field paths joined with a space
   const nameParts = Array.isArray(mapping.name) ? mapping.name : mapping.name ? [mapping.name] : [];
   const nameValue = nameParts
-    .map((p) => asText(read(p)))
+    .map((p) => asText(read(p), true))
     .filter((v): v is string => v !== undefined)
     .join(' ')
     .trim();
